@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reto Multiplicador Grupo 8</title>
+  <style>
+    body {
+      font-family: 'Poppins', sans-serif;
+      background: linear-gradient(to bottom right, #e0f7fa, #ffffff);
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .container {
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 0 20px rgba(0,0,0,0.1);
+      padding: 30px;
+      width: 90%;
+      max-width: 500px;
+      text-align: center;
+    }
+    h1 {
+      color: #0288d1;
+    }
+    button {
+      background-color: #0288d1;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    button:hover {
+      background-color: #0277bd;
+    }
+    .choice {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .choice button {
+      background-color: #ffffff;
+      color: #0288d1;
+      border: 2px solid #0288d1;
+      font-weight: bold;
+    }
+    .choice button:hover {
+      background-color: #0288d1;
+      color: white;
+    }
+    .hidden { display: none; }
+    .status {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      margin-bottom: 10px;
+    }
+    .timer {
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="menu">
+      <h1>Reto Multiplicador</h1>
+      <p>Practica tus multiplicaciones de forma divertida</p>
+      <label>Dificultad:</label>
+      <select id="difficulty">
+        <option value="facil">Fácil (1 a 5)</option>
+        <option value="medio">Medio (1 a 10)</option>
+        <option value="dificil">Difícil (1 a 12)</option>
+      </select>
+      <br><br>
+      <label>Preguntas: <span id="roundCount">10</span></label>
+      <input type="range" id="rounds" min="5" max="20" value="10">
+      <br><br>
+      <label><input type="checkbox" id="timerCheck" checked> Usar temporizador</label>
+      <br><br>
+      <button id="startBtn">Empezar</button>
+    </div>
+
+    <div id="game" class="hidden">
+      <div class="status">
+        <div>Vidas: <span id="lives">❤️❤️❤️</span></div>
+        <div>Puntos: <span id="score">0</span></div>
+        <div class="timer" id="time">⏱ 0</div>
+      </div>
+      <h2 id="question">3 × 4 = ?</h2>
+      <div class="choice" id="choices"></div>
+      <p id="feedback" style="font-weight:bold; margin-top:10px; font-size:1.3rem;"></p>
+      <br>
+      <button id="exitBtn">Salir</button>
+    </div>
+
+    <div id="result" class="hidden">
+      <h2>¡Juego terminado!</h2>
+      <p>Puntuación final: <span id="finalScore">0</span></p>
+      <p>Mejor puntuación: <span id="highScore">0</span></p>
+      <button id="menuBtn">Volver al menú</button>
+      <button id="retryBtn">Jugar de nuevo</button>
+    </div>
+  </div>
+
+  <script>
+    const menu = document.getElementById('menu');
+    const game = document.getElementById('game');
+    const result = document.getElementById('result');
+    const startBtn = document.getElementById('startBtn');
+    const exitBtn = document.getElementById('exitBtn');
+    const menuBtn = document.getElementById('menuBtn');
+    const retryBtn = document.getElementById('retryBtn');
+    const questionEl = document.getElementById('question');
+    const choicesEl = document.getElementById('choices');
+    const scoreEl = document.getElementById('score');
+    const livesEl = document.getElementById('lives');
+    const timeEl = document.getElementById('time');
+    const roundsInput = document.getElementById('rounds');
+    const roundCountEl = document.getElementById('roundCount');
+    const feedbackEl = document.getElementById('feedback');
+
+    const faceOverlay = document.createElement('div');
+    faceOverlay.style.position = 'fixed';
+    faceOverlay.style.top = '0';
+    faceOverlay.style.left = '0';
+    faceOverlay.style.width = '100%';
+    faceOverlay.style.height = '100%';
+    faceOverlay.style.display = 'flex';
+    faceOverlay.style.alignItems = 'center';
+    faceOverlay.style.justifyContent = 'center';
+    faceOverlay.style.fontSize = '8rem';
+    faceOverlay.style.opacity = '0';
+    faceOverlay.style.transition = 'opacity 0.3s ease';
+    faceOverlay.style.pointerEvents = 'none';
+    document.body.appendChild(faceOverlay);
+
+    const correctSound = new Audio("https://cdn.pixabay.com/download/audio/2022/03/15/audio_7a5cb68f9e.mp3?filename=correct-2-46134.mp3");
+    const wrongSound = new Audio("https://cdn.pixabay.com/download/audio/2022/03/15/audio_6b3447cb22.mp3?filename=error-2-126514.mp3");
+
+    let difficulty, rounds, useTimer, score, lives, current, timer, timeLeft;
+    let highScore = Number(localStorage.getItem('retoMultiplicadorHigh') || 0);
+    document.getElementById('highScore').textContent = highScore;
+
+    roundsInput.addEventListener('input', () => {
+      roundCountEl.textContent = roundsInput.value;
+    });
+
+    function startGame() {
+      difficulty = document.getElementById('difficulty').value;
+      rounds = Number(roundsInput.value);
+      useTimer = document.getElementById('timerCheck').checked;
+      score = 0;
+      lives = 3;
+      current = 0;
+      feedbackEl.textContent = '';
+      menu.classList.add('hidden');
+      game.classList.remove('hidden');
+      nextQuestion();
+    }
+
+    function rangeByDifficulty() {
+      if (difficulty === 'facil') return 5;
+      if (difficulty === 'medio') return 10;
+      return 12;
+    }
+
+    function randomInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function makeQuestion() {
+      const max = rangeByDifficulty();
+      const a = randomInt(1, Math.min(6, max));
+      const b = randomInt(1, max);
+      const correct = a * b;
+      const options = new Set([correct]);
+      while (options.size < 4) {
+        options.add(correct + randomInt(-5, 5));
+      }
+      return { a, b, correct, choices: Array.from(options).sort(() => Math.random() - 0.5) };
+    }
+
+    function nextQuestion() {
+      if (lives <= 0 || current >= rounds) {
+        endGame();
+        return;
+      }
+      const q = makeQuestion();
+      questionEl.textContent = `${q.a} × ${q.b} = ?`;
+      choicesEl.innerHTML = '';
+      feedbackEl.textContent = '';
+      q.choices.forEach(c => {
+        const btn = document.createElement('button');
+        btn.textContent = c;
+        btn.onclick = () => handleAnswer(c, q.correct);
+        choicesEl.appendChild(btn);
+      });
+      current++;
+      updateStatus();
+      if (useTimer) startTimer();
+    }
+
+    function startTimer() {
+      clearInterval(timer);
+      timeLeft = difficulty === 'facil' ? 12 : difficulty === 'medio' ? 10 : 8;
+      timeEl.textContent = `⏱ ${timeLeft}`;
+      timer = setInterval(() => {
+        timeLeft--;
+        timeEl.textContent = `⏱ ${timeLeft}`;
+        if (timeLeft <= 0) {
+          clearInterval(timer);
+          loseLife();
+          showFeedback(false);
+          wrongSound.play();
+          setTimeout(nextQuestion, 1000);
+        }
+      }, 1000);
+    }
+
+    function handleAnswer(value, correct) {
+      clearInterval(timer);
+      if (value === correct) {
+        score += 10;
+        showFeedback(true);
+        correctSound.play();
+      } else {
+        loseLife();
+        showFeedback(false);
+        wrongSound.play();
+      }
+      updateStatus();
+      setTimeout(nextQuestion, 1000);
+    }
+
+    function showFeedback(isCorrect) {
+      feedbackEl.textContent = isCorrect ? '¡Muy bien! 😃' : 'Ups... inténtalo de nuevo 😢';
+      feedbackEl.style.color = isCorrect ? 'green' : 'red';
+      faceOverlay.textContent = isCorrect ? '😃' : '😢';
+      faceOverlay.style.color = isCorrect ? 'limegreen' : 'red';
+      faceOverlay.style.opacity = '1';
+      setTimeout(() => { faceOverlay.style.opacity = '0'; }, 600);
+    }
+
+    function loseLife() {
+      lives--;
+      if (lives < 0) lives = 0;
+    }
+
+    function updateStatus() {
+      scoreEl.textContent = score;
+      livesEl.textContent = '❤️'.repeat(lives);
+    }
+
+    function endGame() {
+      clearInterval(timer);
+      game.classList.add('hidden');
+      result.classList.remove('hidden');
+      document.getElementById('finalScore').textContent = score;
+      if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('retoMultiplicadorHigh', score);
+      }
+      document.getElementById('highScore').textContent = highScore;
+    }
+
+    function backToMenu() {
+      result.classList.add('hidden');
+      menu.classList.remove('hidden');
+    }
+
+    startBtn.onclick = startGame;
+    exitBtn.onclick = backToMenu;
+    menuBtn.onclick = backToMenu;
+    retryBtn.onclick = startGame;
+  </script>
+</body>
+</html>
